@@ -1,0 +1,6 @@
+# Export these in the environment. Keep credentials outside the repository.
+GEMINI_API_KEY=
+ORCHESTRATE_MODEL=gemini-3.5-flash-lite
+# Optional cost rates in USD per million tokens.
+# GEMINI_INPUT_USD_PER_MILLION=
+# GEMINI_OUTPUT_USD_PER_MILLION=

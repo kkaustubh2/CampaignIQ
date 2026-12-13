@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Campaign review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172d35;background:#f3f6f6;font:15px/1.55 system-ui,sans-serif}
+header{background:#0c343a;color:white;padding:18px 4%;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+header strong{font-size:21px}header span{color:#b1ded3}
+main{display:grid;grid-template-columns:285px 1fr;max-width:1480px;margin:auto}
+aside{position:sticky;top:0;height:100vh;background:white;padding:16px;display:flex;flex-direction:column;gap:10px}
+input,select,button{font:inherit;border:1px solid #d4dede;background:white;color:inherit;padding:9px;border-radius:7px}
+#cases{overflow:auto}button{display:block;border:0;width:100%;text-align:left;cursor:pointer;margin-bottom:4px}
+button:hover,button.active{background:#deefe9}button span{float:right}small{display:block;color:#526871}
+article{min-width:0;padding:24px 5%;overflow-wrap:anywhere}h1{font-size:25px;line-height:1.25}h2{font-size:18px;margin:24px 0 10px}
+.box,details{background:white;border:1px solid #dce6e5;border-radius:10px;padding:16px;margin:10px 0}
+.green,.amber{font-weight:650;color:#00644c}.amber{color:#954509}
+summary{cursor:pointer;font-weight:600}p{margin:8px 0}img,video{max-height:340px;max-width:100%;margin-right:8px;border-radius:5px}
+pre{white-space:pre-wrap;font:14px/1.5 system-ui}a{color:#095c57}hr{border:0;border-top:1px solid #dce6e5}
+@media(max-width:760px){main{display:block}aside{height:245px;position:relative}article{padding:18px}}
+</style>
+<header><strong>Campaign review</strong><span id="summary"></span></header>
+<main><aside><input id="query" placeholder="Search brand, case, ad or topic" aria-label="Search cases">
+<select id="filter" aria-label="Filter cases"><option value="REVIEW">Needs review</option><option value="">All cases</option><option value="PASS">Passed checks</option><option value="hold">No rollout</option><option value="test">Proposed test</option><option value="retry">AI revisions</option></select>
+<small id="count"></small><nav id="cases"></nav></aside><article id="detail"></article></main>
+<script>
+const data=/*CASES*/;
+const el=id=>document.getElementById(id);
+const safe=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+el('summary').textContent=data.length+' plans · '+data.filter(c=>c.verdict==='REVIEW').length+' flagged for review · Local evaluator';
+let selected=location.hash.slice(1);
+if(selected)el('filter').value='';
+function render(){
+ const mode=el('filter').value, term=el('query').value.trim().toLowerCase();
+ const found=data.filter(c=>(!mode||mode==='retry'&&c.inference.length>1||c.verdict===mode||mode==='hold'&&c.left===c.budget||mode==='test'&&c.tests.some(t=>t.status==='proposed'))&&
+ [c.case,c.brand,c.question,c.note,c.rationale,...c.rows.map(r=>r.id)].join(' ').toLowerCase().includes(term));
+ el('count').textContent=found.length+' results';
+ el('cases').replaceChildren();
+ if(!found.length){el('detail').textContent='No matches';return}
+ for(const c of found){
+ const btn=document.createElement('button');
+ btn.innerHTML='<span class="'+(c.verdict==='PASS'?'green':'amber')+'">'+safe(c.verdict)+'</span>'+safe(c.case)+'<small>'+safe(c.brand.split(' · ')[0])+'</small>';
+ btn.onclick=()=>show(c,btn);el('cases').append(btn);
+ }
+ const pos=Math.max(0,found.findIndex(c=>c.case===selected));show(found[pos],el('cases').children[pos]);
+}
+function show(c,button){
+ document.querySelector('.active')?.classList.remove('active');button.classList.add('active');
+ selected=c.case;location.hash=selected;
+ const main=el('detail');
+ main.innerHTML='<small>'+safe(c.case)+' · as of '+safe(c.asOf)+'</small><h1>'+safe(c.brand)+'</h1><p>'+safe(c.question)+'</p>'+
+ '<div class="box"><strong>Booked $'+(c.budget-c.left)+' of $'+c.budget+' · Held $'+c.left+'</strong><p>'+safe(c.rationale)+'</p><small>'+safe(c.note)+'</small></div><h2>Placement evidence</h2>';
+ for(const r of c.rows){
+ const m=r.metric,s=m.secondary,card=document.createElement('details');
+ card.innerHTML='<summary><span class="'+(r.amount?'green':'amber')+'">$'+r.amount+'</span> · '+safe(r.id)+' · '+safe(r.market)+' · '+safe(r.scope)+'</summary>'+
+ '<small>'+safe(r.dimensions.join(' · '))+'</small><p>'+safe(r.issues.join(', ')||'Eligible')+'</p><p>'+safe(m.primary.name)+' '+safe(m.primary.value??m.primary.status)+' · $'+m.spend_usd+' spent · '+safe(m.qualifying_outcomes??'pending')+' qualifying</p>'+
+ '<p>'+safe(s.name)+' '+safe(s.value==null?s.status:s.value+'%')+' · '+safe(s.operator)+' '+s.limit+'%</p><hr><p>'+safe(r.reason)+'</p><p>'+safe(r.text)+' <b>'+safe(r.cta)+'</b></p><p class="green">'+safe(r.cue)+'</p>';
+ card.addEventListener('toggle',()=>{
+ if(!card.open){card.querySelectorAll('video').forEach(v=>v.pause());return}
+ if(card.dataset.loaded)return;card.dataset.loaded='1';
+ for(const path of r.media){
+ if(!path.startsWith('media/')||path.includes('..'))continue;
+ const video=path.endsWith('.mp4'),node=document.createElement(video?'video':'img');
+ if(video){node.controls=true;node.preload='metadata'}else node.alt=r.id;
+ node.src='dataset/'+path+(video&&r.end?'#t='+r.start+','+r.end:'');card.append(node);
+ }
+ });
+ main.append(card);
+ }
+ for(const [heading,items] of [['Comparisons',c.tests],['Creative recommendations',c.edits],['Gemini prompts and responses',c.inference],['Source records',c.refs]]){
+ if(!items.length)continue;
+ const box=document.createElement('details');
+ box.innerHTML='<summary>'+heading+' · '+items.length+'</summary>';
+ for(const item of items){const pre=document.createElement('pre');pre.textContent=Object.entries(item).map(([k,v])=>k+'   '+(typeof v==='object'?JSON.stringify(v):v)).join('\n');box.append(pre)}
+ main.append(box);
+ }
+ window.scrollTo(0,0);
+}
+el('filter').onchange=render;el('query').oninput=render;render();
+</script></html>
